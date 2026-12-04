@@ -20,11 +20,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  bouwen-en-publiceren:
+  # Stap 1: nieuwsupdate samenstellen en als Pages-artifact uploaden.
+  bouwen:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Code ophalen
         uses: actions/checkout@v4
@@ -48,6 +46,20 @@ jobs:
         with:
           path: build
 
+  # Stap 2: publiceren in een aparte job. Eerder zat dit in dezelfde job als de
+  # upload, waardoor deploy-pages het artifact soms al opvroeg voordat GitHub het
+  # had verwerkt ("Found 0 artifact(s)"). Een aparte job plus korte wachttijd
+  # voorkomt dat.
+  publiceren:
+    needs: bouwen
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Even wachten tot het artifact beschikbaar is
+        run: sleep 30
+
       - name: Publiceren naar GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
@@ -55,7 +67,7 @@ jobs:
   # Houdt de geplande workflow actief. GitHub zet die anders uit
   # na 60 dagen zonder activiteit in de repo.
   keepalive:
-    needs: bouwen-en-publiceren
+    needs: [bouwen, publiceren]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
